@@ -50,7 +50,10 @@ jobs:
     permissions: write-all
     steps:
       - uses: actions/checkout@v3
-      - run: cmake . -DBOOST_ROOT="$env:BOOST_ROOT"
+      - name: Install Boost via vcpkg
+        run: '& "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install boost-program-options boost-crc boost-uuid --triplet x64-windows-static-md'
+      - name: Configure
+        run: cmake . -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
       - run: cmake --build .
       - name: Upload Release Asset
         uses: actions/upload-release-asset@v1
@@ -60,4 +63,4 @@ jobs:
           upload_url: ${{ needs.create-release.outputs.upload_url }}
           asset_path: ./Debug/bayan.exe
           asset_name: bayan-0.0.1.exe
-          asset_content_type: application/vnd.microsoft.portable-executable
+          asset_content_type: application/vnd.microsoft.portable-executable        
