@@ -25,9 +25,11 @@ public:
         }
 
         std::vector<DuplicateGroup> result;
+        std::vector<Task> tasks;
         for (auto& entry : bySize) {
-            if (entry.second.size() > 1) refine(entry.second, 0, result);
+            if (entry.second.size() > 1) tasks.push_back({std::move(entry.second), 0});
         }
+        refine(tasks, result);
 
         for (auto& group : result) std::sort(group.begin(), group.end());
         std::sort(result.begin(), result.end());
@@ -37,21 +39,42 @@ public:
 private:
     using Candidates = std::vector<std::unique_ptr<FileBlocks>>;
 
-    void refine(Candidates& candidates, std::size_t blockIndex,
-                std::vector<DuplicateGroup>& result) const {
-        if (blockIndex == candidates.front()->blockCount()) {
-            DuplicateGroup group;
-            for (const auto& file : candidates) group.push_back(file->path());
-            result.push_back(std::move(group));
-            return;
-        }
+    struct Task {
+        Candidates files;
+        std::size_t blockIndex;
+    };
 
-        std::map<std::string, Candidates> byHash;
-        for (auto& file : candidates) {
-            byHash[file->blockHash(blockIndex)].push_back(std::move(file));
-        }
-        for (auto& entry : byHash) {
-            if (entry.second.size() > 1) refine(entry.second, blockIndex + 1, result);
+    void refine(std::vector<Task>& tasks, std::vector<DuplicateGroup>& result) const {
+        while (!tasks.empty()) {
+            Task task = std::move(tasks.back());
+            tasks.pop_back();
+
+            const std::size_t blockCount = task.files.front()->blockCount();
+            while (true) {
+                if (task.blockIndex == blockCount) {
+                    DuplicateGroup group;
+                    for (const auto& file : task.files) group.push_back(file->path());
+                    result.push_back(std::move(group));
+                    break;
+                }
+
+                std::map<std::string, Candidates> byHash;
+                for (auto& file : task.files) {
+                    const std::string& hash = file->blockHash(task.blockIndex);
+                    byHash[hash].push_back(std::move(file));
+                }
+
+                const std::size_t next = task.blockIndex + 1;
+                Candidates same;  // подгруппа, которую продолжаем в этом же цикле
+                for (auto& entry : byHash) {
+                    if (entry.second.size() < 2) continue;
+                    if (same.empty()) same = std::move(entry.second);
+                    else tasks.push_back({std::move(entry.second), next});
+                }
+                if (same.empty()) break;
+                task.files = std::move(same);
+                task.blockIndex = next;
+            }
         }
     }
 
